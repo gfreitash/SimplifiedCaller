@@ -4,7 +4,6 @@ import android.Manifest
 import android.app.role.RoleManager
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.telecom.TelecomManager
@@ -17,15 +16,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -35,19 +35,15 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextFieldDefaults
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -58,10 +54,10 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.core.net.toUri
 
 
 data class Contact(
@@ -95,10 +91,18 @@ class MainActivity : ComponentActivity() {
         }
 
         if (isDefaultDialer) {
-            Toast.makeText(this, "Easy Caller is now your default phone app - caller ID will work!", Toast.LENGTH_LONG).show()
+            Toast.makeText(
+                this,
+                "Easy Caller is now your default phone app - caller ID will work!",
+                Toast.LENGTH_LONG
+            ).show()
             android.util.Log.d("MainActivity", "App is now default dialer")
         } else {
-            Toast.makeText(this, "Please set Easy Caller as default phone app for caller ID", Toast.LENGTH_SHORT).show()
+            Toast.makeText(
+                this,
+                "Please set Easy Caller as default phone app for caller ID",
+                Toast.LENGTH_SHORT
+            ).show()
             android.util.Log.d("MainActivity", "User declined default dialer role")
         }
     }
@@ -186,22 +190,36 @@ class MainActivity : ComponentActivity() {
                     if (roleManager?.isRoleAvailable(RoleManager.ROLE_DIALER) == true) {
                         val intent = roleManager.createRequestRoleIntent(RoleManager.ROLE_DIALER)
                         dialerRoleRequestLauncher.launch(intent)
-                        android.util.Log.d("MainActivity", "Launched RoleManager intent for DIALER role")
+                        android.util.Log.d(
+                            "MainActivity",
+                            "Launched RoleManager intent for DIALER role"
+                        )
                     } else {
                         android.util.Log.w("MainActivity", "ROLE_DIALER not available")
-                        Toast.makeText(this, "Cannot set as default dialer on this device", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(
+                            this,
+                            "Cannot set as default dialer on this device",
+                            Toast.LENGTH_SHORT
+                        ).show()
                     }
                 } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                     // Use deprecated API for Android M-P (API 23-28)
                     val intent = Intent(TelecomManager.ACTION_CHANGE_DEFAULT_DIALER).apply {
-                        putExtra(TelecomManager.EXTRA_CHANGE_DEFAULT_DIALER_PACKAGE_NAME, packageName)
+                        putExtra(
+                            TelecomManager.EXTRA_CHANGE_DEFAULT_DIALER_PACKAGE_NAME,
+                            packageName
+                        )
                     }
                     dialerRoleRequestLauncher.launch(intent)
                     android.util.Log.d("MainActivity", "Launched TelecomManager intent")
                 }
             } catch (e: Exception) {
                 android.util.Log.e("MainActivity", "Failed to request dialer role", e)
-                Toast.makeText(this, "Please set Easy Caller as default phone app in Settings", Toast.LENGTH_LONG).show()
+                Toast.makeText(
+                    this,
+                    "Please set Easy Caller as default phone app in Settings",
+                    Toast.LENGTH_LONG
+                ).show()
             }
         } else {
             android.util.Log.d("MainActivity", "App is already default dialer")
@@ -226,7 +244,6 @@ fun ContactCallerScreen(
     onCall: (String) -> Unit
 ) {
     val contacts by viewModel.contacts.collectAsState()
-    val searchQuery by viewModel.searchQuery.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
 
     LaunchedEffect(Unit) {
@@ -246,53 +263,6 @@ fun ContactCallerScreen(
                     .calculateBottomPadding()
             )
     ) {
-        // Search bar at the top
-        OutlinedTextField(
-            value = searchQuery,
-            onValueChange = { viewModel.updateSearchQuery(it) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            placeholder = {
-                Text(
-                    text = "Buscar contato...",
-                    fontSize = 24.sp,
-                    color = Color(0xFF888888)
-                )
-            },
-            leadingIcon = {
-                Icon(
-                    imageVector = Icons.Default.Search,
-                    contentDescription = "Search",
-                    tint = Color.White,
-                    modifier = Modifier.padding(8.dp)
-                )
-            },
-            trailingIcon = {
-                if (searchQuery.isNotEmpty()) {
-                    IconButton(onClick = { viewModel.updateSearchQuery("") }) {
-                        Icon(
-                            imageVector = Icons.Default.Close,
-                            contentDescription = "Clear",
-                            tint = Color.White
-                        )
-                    }
-                }
-            },
-            colors = TextFieldDefaults.colors(
-                focusedTextColor = Color.White,
-                unfocusedTextColor = Color.White,
-                focusedContainerColor = Color(0xFF2C2C2C),
-                unfocusedContainerColor = Color(0xFF2C2C2C),
-                focusedIndicatorColor = Color(0xFF4CAF50),
-                unfocusedIndicatorColor = Color(0xFF555555),
-                cursorColor = Color.White
-            ),
-            singleLine = true,
-            textStyle = androidx.compose.ui.text.TextStyle(fontSize = 24.sp),
-            shape = RoundedCornerShape(12.dp)
-        )
-
         // Content area
         Box(
             modifier = Modifier
@@ -305,19 +275,23 @@ fun ContactCallerScreen(
                         color = Color.White
                     )
                 }
+
                 contacts.isEmpty() -> {
                     Text(
-                        text = if (searchQuery.isEmpty()) "No contacts found" else "No matching contacts",
+                        text = "No contacts found",
                         modifier = Modifier.align(Alignment.Center),
                         fontSize = 32.sp,
                         color = Color.White
                     )
                 }
+
                 else -> {
                     ContactPager(
                         contacts = contacts,
+                        viewModel = viewModel,
                         onContactChange = { contact ->
                             viewModel.speakContactName(contact.name)
+                            viewModel.updateCurrentLetterFromContact(contact.name)
                         },
                         onCall = onCall
                     )
@@ -331,86 +305,280 @@ fun ContactCallerScreen(
 @Composable
 fun ContactPager(
     contacts: List<Contact>,
+    viewModel: ContactViewModel,
     onContactChange: (Contact) -> Unit,
     onCall: (String) -> Unit
 ) {
-    val pagerState = rememberPagerState(pageCount = { contacts.size })
+    // Infinite cycling pager using Int.MAX_VALUE approach
+    val actualPageCount = contacts.size
+    val maxPages = Int.MAX_VALUE
+    val midPoint = maxPages / 2
 
-    // Trigger TTS when page changes
-    LaunchedEffect(pagerState.currentPage) {
-        onContactChange(contacts[pagerState.currentPage])
+    // Calculate initial page at the middle, aligned to start of a cycle
+    val initialPage = if (actualPageCount > 0) {
+        midPoint - (midPoint % actualPageCount)
+    } else {
+        0
     }
 
-    Column(
-        modifier = Modifier.fillMaxSize(),
-        horizontalAlignment = Alignment.CenterHorizontally
+    val pagerState = rememberPagerState(
+        initialPage = initialPage,
+        pageCount = { maxPages }
+    )
+    val currentLetterSection by viewModel.currentLetterSection.collectAsState()
+    val alphabetSections by viewModel.alphabetSections.collectAsState()
+    var expandedContactIndex by remember { mutableStateOf<Int?>(null) }
+
+    // Calculate previous and next letters for display
+    val currentIndex = alphabetSections.indexOf(currentLetterSection)
+    val previousLetter = if (alphabetSections.isNotEmpty()) {
+        val prevIndex = if (currentIndex <= 0) alphabetSections.size - 1 else currentIndex - 1
+        alphabetSections[prevIndex]
+    } else ""
+
+    val nextLetter = if (alphabetSections.isNotEmpty()) {
+        val nextIndex = (currentIndex + 1) % alphabetSections.size
+        alphabetSections[nextIndex]
+    } else ""
+
+    // Trigger TTS when page changes (use modulo to get actual contact)
+    LaunchedEffect(pagerState.currentPage) {
+        if (actualPageCount > 0) {
+            val actualIndex = pagerState.currentPage % actualPageCount
+            onContactChange(contacts[actualIndex])
+        }
+    }
+
+    // Handle letter section changes - scroll to first contact in that section
+    LaunchedEffect(currentLetterSection) {
+        if (actualPageCount > 0 && currentLetterSection.isNotEmpty()) {
+            val firstContactIndex = contacts.indexOfFirst { contact ->
+                val firstChar = contact.name.firstOrNull() ?: return@indexOfFirst false
+                val normalized = java.text.Normalizer.normalize(
+                    firstChar.toString(),
+                    java.text.Normalizer.Form.NFD
+                )
+                    .replace("\\p{Mn}+".toRegex(), "")
+                    .uppercase()
+                    .firstOrNull()?.toString()
+
+                normalized == currentLetterSection ||
+                        (currentLetterSection == "#" && !firstChar.isLetter())
+            }
+            if (firstContactIndex >= 0) {
+                // Find the closest virtual page that maps to this contact
+                val currentVirtualPage = pagerState.currentPage
+                val currentCycle = currentVirtualPage / actualPageCount
+                val targetVirtualPage = (currentCycle * actualPageCount) + firstContactIndex
+                pagerState.scrollToPage(targetVirtualPage)
+            }
+        }
+    }
+
+    Box(
+        modifier = Modifier.fillMaxSize()
     ) {
-        // Pager for contacts
-        VerticalPager(
-            state = pagerState,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth(),
-        ) { page ->
-            ContactCard(contact = contacts[page])
+        // Main contact list view
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            // Call button at top
+            Button(
+                onClick = {
+                    if (actualPageCount > 0) {
+                        val actualIndex = pagerState.currentPage % actualPageCount
+                        onCall(contacts[actualIndex].phoneNumber)
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth(0.85f)
+                    .height(90.dp)
+                    .padding(top = 8.dp, bottom = 8.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFF4CAF50)
+                ),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Text(
+                    text = "LIGAR",
+                    fontSize = 42.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            // Pager for contacts
+            VerticalPager(
+                state = pagerState,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp),
+                pageSpacing = 16.dp,
+                userScrollEnabled = expandedContactIndex == null // Disable scroll when expanded
+            ) { page ->
+                val actualIndex = if (actualPageCount > 0) page % actualPageCount else 0
+                ContactCard(
+                    contact = contacts[actualIndex],
+                    onClick = { expandedContactIndex = actualIndex }
+                )
+            }
+
+            // Letter navigation buttons at bottom
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth(0.85f)
+                    .padding(bottom = 16.dp, top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                // Previous letter button
+                Button(
+                    onClick = { viewModel.navigateToPreviousLetterSection() },
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(60.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF2C2C2C)
+                    ),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Text(
+                        text = previousLetter,
+                        fontSize = 40.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                // Next letter button
+                Button(
+                    onClick = { viewModel.navigateToNextLetterSection() },
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(60.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF2C2C2C)
+                    ),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Text(
+                        text = nextLetter,
+                        fontSize = 40.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
         }
 
-        // Call button
-        Button(
-            onClick = { onCall(contacts[pagerState.currentPage].phoneNumber) },
-            modifier = Modifier
-                .fillMaxWidth(0.85f)
-                .height(100.dp)
-                .padding(bottom = 32.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = Color(0xFF4CAF50)
-            ),
-            shape = RoundedCornerShape(16.dp)
-        ) {
-            Text(
-                text = "LIGAR",
-                fontSize = 42.sp,
-                fontWeight = FontWeight.Bold
-            )
+        // Expanded contact modal
+        expandedContactIndex?.let { index ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xFF121212).copy(alpha = 0.95f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    // Back button at top
+                    Button(
+                        onClick = { expandedContactIndex = null },
+                        modifier = Modifier
+                            .fillMaxWidth(0.85f)
+                            .height(100.dp)
+                            .padding(top = 32.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF2C2C2C)
+                        ),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Text(
+                            text = "← Voltar",
+                            fontSize = 40.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    // Contact information in center
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            text = contacts[index].name,
+                            fontSize = 52.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            textAlign = TextAlign.Center,
+                            lineHeight = 60.sp
+                        )
+                        Spacer(modifier = Modifier.height(24.dp))
+                        Text(
+                            text = contacts[index].phoneNumber,
+                            fontSize = 36.sp,
+                            color = Color.White.copy(alpha = 0.7f)
+                        )
+                    }
+
+                    // Call button at bottom
+                    Button(
+                        onClick = {
+                            onCall(contacts[index].phoneNumber)
+                            expandedContactIndex = null
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth(0.85f)
+                            .height(120.dp)
+                            .padding(bottom = 32.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF4CAF50)
+                        ),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Text(
+                            text = "LIGAR",
+                            fontSize = 48.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
         }
+
     }
 }
 
 @Composable
-fun ContactCard(contact: Contact) {
+fun ContactCard(contact: Contact, onClick: () -> Unit = {}) {
     Card(
+        onClick = onClick,
         modifier = Modifier
             .fillMaxWidth(0.9f)
-            .fillMaxHeight(0.7f),
+            .fillMaxHeight(),
         shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(
             containerColor = Color(0xFF2C2C2C)
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
     ) {
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+            contentAlignment = Alignment.Center
         ) {
             Text(
                 text = contact.name,
-                fontSize = 52.sp,
+                fontSize = 56.sp,
                 fontWeight = FontWeight.Bold,
                 color = Color.White,
                 textAlign = TextAlign.Center,
-                lineHeight = 60.sp
-            )
-
-            Spacer(modifier = Modifier.height(32.dp))
-
-            Text(
-                text = contact.phoneNumber,
-                fontSize = 36.sp,
-                color = Color(0xFFBBBBBB),
-                textAlign = TextAlign.Center
+                lineHeight = 64.sp
             )
         }
     }
