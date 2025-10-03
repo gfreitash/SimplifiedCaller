@@ -13,6 +13,7 @@ class SimpleInCallService : InCallService() {
 
     interface CallStateCallback {
         fun onCallStateChanged(isActive: Boolean)
+        fun onCallEnded()
     }
 
     companion object {
@@ -52,7 +53,8 @@ class SimpleInCallService : InCallService() {
                     callStateCallback?.onCallStateChanged(isActive = false)
                 }
                 Call.STATE_DISCONNECTED -> {
-                    Log.d(tag, "Call disconnected")
+                    Log.d(tag, "Call disconnected - notifying UI to close")
+                    callStateCallback?.onCallEnded()
                 }
             }
         }

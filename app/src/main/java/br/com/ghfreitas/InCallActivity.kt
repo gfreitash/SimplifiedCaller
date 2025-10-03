@@ -35,6 +35,10 @@ class InCallActivity : ComponentActivity() {
                     override fun onCallStateChanged(isActive: Boolean) {
                         currentCallState = if (isActive) STATE_ACTIVE else STATE_RINGING
                     }
+
+                    override fun onCallEnded() {
+                        finish()
+                    }
                 }
                 SimpleInCallService.setCallStateCallback(callback)
 
