@@ -25,15 +25,19 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -400,6 +404,12 @@ fun ContactPager(
                 ),
                 shape = RoundedCornerShape(16.dp)
             ) {
+                Icon(
+                    imageVector = Icons.Filled.Phone,
+                    contentDescription = null,
+                    modifier = Modifier.size(36.dp)
+                )
+                Spacer(modifier = Modifier.height(16.dp))
                 Text(
                     text = "LIGAR",
                     fontSize = 42.sp,
@@ -540,6 +550,12 @@ fun ContactPager(
                         ),
                         shape = RoundedCornerShape(16.dp)
                     ) {
+                        Icon(
+                            imageVector = Icons.Filled.Phone,
+                            contentDescription = null,
+                            modifier = Modifier.size(42.dp)
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
                         Text(
                             text = "LIGAR",
                             fontSize = 48.sp,
@@ -566,19 +582,34 @@ fun ContactCard(contact: Contact, onClick: () -> Unit = {}) {
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
     ) {
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(32.dp),
-            contentAlignment = Alignment.Center
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
+            // Name - 70% visual weight
             Text(
                 text = contact.name,
                 fontSize = 56.sp,
                 fontWeight = FontWeight.Bold,
                 color = Color.White,
                 textAlign = TextAlign.Center,
-                lineHeight = 64.sp
+                lineHeight = 64.sp,
+                modifier = Modifier.weight(0.7f, fill = false)
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Phone number - 30% visual weight
+            Text(
+                text = contact.phoneNumber,
+                fontSize = 32.sp,
+                color = Color(0xFFBBBBBB),
+                textAlign = TextAlign.Center,
+                lineHeight = 40.sp,
+                modifier = Modifier.weight(0.3f, fill = false)
             )
         }
     }
