@@ -32,6 +32,11 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.Star
+import androidx.compose.foundation.clickable
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -139,7 +144,7 @@ class MainActivity : ComponentActivity() {
                         factory = object : ViewModelProvider.Factory {
                             override fun <T : ViewModel> create(modelClass: Class<T>): T {
                                 @Suppress("UNCHECKED_CAST")
-                                return ContactViewModel(repository, app.ttsManager) as T
+                                return ContactViewModel(repository, app.favoritesRepository, app.ttsManager) as T
                             }
                         }
                     )
@@ -250,7 +255,8 @@ fun ContactCallerScreen(
     val contacts by viewModel.contacts.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
 
-    LaunchedEffect(Unit) {
+    // Load contacts only once, using a key to ensure it only runs on first composition
+    LaunchedEffect(key1 = viewModel) {
         viewModel.loadContacts()
     }
 
@@ -293,9 +299,8 @@ fun ContactCallerScreen(
                     ContactPager(
                         contacts = contacts,
                         viewModel = viewModel,
-                        onContactChange = { contact ->
-                            viewModel.speakContactName(contact.name)
-                            viewModel.updateCurrentLetterFromContact(contact.name)
+                        onContactChange = { contactWithFavorite ->
+                            viewModel.speakContactName(contactWithFavorite.contact.name, contactWithFavorite.isFavorite)
                         },
                         onCall = onCall
                     )
@@ -308,15 +313,17 @@ fun ContactCallerScreen(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ContactPager(
-    contacts: List<Contact>,
+    contacts: List<ContactWithFavorite>,
     viewModel: ContactViewModel,
-    onContactChange: (Contact) -> Unit,
+    onContactChange: (ContactWithFavorite) -> Unit,
     onCall: (String) -> Unit
 ) {
     // Infinite cycling pager using Int.MAX_VALUE approach
     val actualPageCount = contacts.size
     val maxPages = Int.MAX_VALUE
     val midPoint = maxPages / 2
+
+    android.util.Log.d("ContactPager", "Pager setup: actualPageCount=$actualPageCount, contacts.size=${contacts.size}")
 
     // Calculate initial page at the middle, aligned to start of a cycle
     val initialPage = if (actualPageCount > 0) {
@@ -332,6 +339,7 @@ fun ContactPager(
     val currentLetterSection by viewModel.currentLetterSection.collectAsState()
     val alphabetSections by viewModel.alphabetSections.collectAsState()
     var expandedContactIndex by remember { mutableStateOf<Int?>(null) }
+    val coroutineScope = rememberCoroutineScope()
 
     // Calculate previous and next letters for display
     val currentIndex = alphabetSections.indexOf(currentLetterSection)
@@ -349,33 +357,10 @@ fun ContactPager(
     LaunchedEffect(pagerState.currentPage) {
         if (actualPageCount > 0) {
             val actualIndex = pagerState.currentPage % actualPageCount
-            onContactChange(contacts[actualIndex])
-        }
-    }
-
-    // Handle letter section changes - scroll to first contact in that section
-    LaunchedEffect(currentLetterSection) {
-        if (actualPageCount > 0 && currentLetterSection.isNotEmpty()) {
-            val firstContactIndex = contacts.indexOfFirst { contact ->
-                val firstChar = contact.name.firstOrNull() ?: return@indexOfFirst false
-                val normalized = java.text.Normalizer.normalize(
-                    firstChar.toString(),
-                    java.text.Normalizer.Form.NFD
-                )
-                    .replace("\\p{Mn}+".toRegex(), "")
-                    .uppercase()
-                    .firstOrNull()?.toString()
-
-                normalized == currentLetterSection ||
-                        (currentLetterSection == "#" && !firstChar.isLetter())
-            }
-            if (firstContactIndex >= 0) {
-                // Find the closest virtual page that maps to this contact
-                val currentVirtualPage = pagerState.currentPage
-                val currentCycle = currentVirtualPage / actualPageCount
-                val targetVirtualPage = (currentCycle * actualPageCount) + firstContactIndex
-                pagerState.scrollToPage(targetVirtualPage)
-            }
+            android.util.Log.d("ContactPager", "Page changed: virtualPage=${pagerState.currentPage}, actualIndex=$actualIndex, actualPageCount=$actualPageCount")
+            val contact = contacts[actualIndex]
+            onContactChange(contact)
+            viewModel.updateCurrentLetterFromContact(actualIndex)
         }
     }
 
@@ -392,7 +377,7 @@ fun ContactPager(
                 onClick = {
                     if (actualPageCount > 0) {
                         val actualIndex = pagerState.currentPage % actualPageCount
-                        onCall(contacts[actualIndex].phoneNumber)
+                        onCall(contacts[actualIndex].contact.phoneNumber)
                     }
                 },
                 modifier = Modifier
@@ -428,9 +413,15 @@ fun ContactPager(
                 userScrollEnabled = expandedContactIndex == null // Disable scroll when expanded
             ) { page ->
                 val actualIndex = if (actualPageCount > 0) page % actualPageCount else 0
+                val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
                 ContactCard(
-                    contact = contacts[actualIndex],
-                    onClick = { expandedContactIndex = actualIndex }
+                    contactWithFavorite = contacts[actualIndex],
+                    onClick = { expandedContactIndex = actualIndex },
+                    onToggleFavorite = { contactId ->
+                        coroutineScope.launch {
+                            viewModel.toggleFavorite(contactId)
+                        }
+                    }
                 )
             }
 
@@ -443,7 +434,19 @@ fun ContactPager(
             ) {
                 // Previous letter button
                 Button(
-                    onClick = { viewModel.navigateToPreviousLetterSection() },
+                    onClick = {
+                        viewModel.navigateToPreviousLetterSection { targetIndex ->
+                            // Navigate to the target index in the pager
+                            coroutineScope.launch {
+                                if (actualPageCount > 0) {
+                                    val currentVirtualPage = pagerState.currentPage
+                                    val currentCycle = currentVirtualPage / actualPageCount
+                                    val targetVirtualPage = (currentCycle * actualPageCount) + targetIndex
+                                    pagerState.scrollToPage(targetVirtualPage)
+                                }
+                            }
+                        }
+                    },
                     modifier = Modifier
                         .weight(1f)
                         .height(60.dp),
@@ -461,7 +464,19 @@ fun ContactPager(
 
                 // Next letter button
                 Button(
-                    onClick = { viewModel.navigateToNextLetterSection() },
+                    onClick = {
+                        viewModel.navigateToNextLetterSection { targetIndex ->
+                            // Navigate to the target index in the pager
+                            coroutineScope.launch {
+                                if (actualPageCount > 0) {
+                                    val currentVirtualPage = pagerState.currentPage
+                                    val currentCycle = currentVirtualPage / actualPageCount
+                                    val targetVirtualPage = (currentCycle * actualPageCount) + targetIndex
+                                    pagerState.scrollToPage(targetVirtualPage)
+                                }
+                            }
+                        }
+                    },
                     modifier = Modifier
                         .weight(1f)
                         .height(60.dp),
@@ -520,7 +535,7 @@ fun ContactPager(
                         verticalArrangement = Arrangement.Center
                     ) {
                         Text(
-                            text = contacts[index].name,
+                            text = contacts[index].contact.name,
                             fontSize = 52.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color.White,
@@ -529,7 +544,7 @@ fun ContactPager(
                         )
                         Spacer(modifier = Modifier.height(24.dp))
                         Text(
-                            text = contacts[index].phoneNumber,
+                            text = contacts[index].contact.phoneNumber,
                             fontSize = 36.sp,
                             color = Color.White.copy(alpha = 0.7f)
                         )
@@ -538,7 +553,7 @@ fun ContactPager(
                     // Call button at bottom
                     Button(
                         onClick = {
-                            onCall(contacts[index].phoneNumber)
+                            onCall(contacts[index].contact.phoneNumber)
                             expandedContactIndex = null
                         },
                         modifier = Modifier
@@ -570,7 +585,13 @@ fun ContactPager(
 }
 
 @Composable
-fun ContactCard(contact: Contact, onClick: () -> Unit = {}) {
+fun ContactCard(
+    contactWithFavorite: ContactWithFavorite,
+    onClick: () -> Unit = {},
+    onToggleFavorite: (String) -> Unit = {}
+) {
+    val coroutineScope = androidx.compose.runtime.rememberCoroutineScope()
+
     Card(
         onClick = onClick,
         modifier = Modifier
@@ -582,34 +603,55 @@ fun ContactCard(contact: Contact, onClick: () -> Unit = {}) {
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 8.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            // Name - 70% visual weight
-            Text(
-                text = contact.name,
-                fontSize = 56.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color.White,
-                textAlign = TextAlign.Center,
-                lineHeight = 64.sp,
-                modifier = Modifier.weight(0.7f, fill = false)
-            )
+        Box(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                // Name - 70% visual weight
+                Text(
+                    text = contactWithFavorite.contact.name,
+                    fontSize = 56.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    textAlign = TextAlign.Center,
+                    lineHeight = 64.sp,
+                    modifier = Modifier.weight(0.7f, fill = false)
+                )
 
-            Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
-            // Phone number - 30% visual weight
-            Text(
-                text = contact.phoneNumber,
-                fontSize = 32.sp,
-                color = Color(0xFFBBBBBB),
-                textAlign = TextAlign.Center,
-                lineHeight = 40.sp,
-                modifier = Modifier.weight(0.3f, fill = false)
+                // Phone number - 30% visual weight
+                Text(
+                    text = contactWithFavorite.contact.phoneNumber,
+                    fontSize = 32.sp,
+                    color = Color(0xFFBBBBBB),
+                    textAlign = TextAlign.Center,
+                    lineHeight = 40.sp,
+                    modifier = Modifier.weight(0.3f, fill = false)
+                )
+            }
+
+            // Star icon overlay at top right
+            Icon(
+                imageVector = if (contactWithFavorite.isFavorite) Icons.Filled.Star else Icons.Outlined.Star,
+                contentDescription = if (contactWithFavorite.isFavorite) "Remove from favorites" else "Add to favorites",
+                tint = if (contactWithFavorite.isFavorite) Color(0xFFFFD700) else Color.White,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(16.dp)
+                    .size(48.dp)
+                    .clickable(
+                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        indication = null
+                    ) {
+                        coroutineScope.launch {
+                            onToggleFavorite(contactWithFavorite.contact.id)
+                        }
+                    }
             )
         }
     }
