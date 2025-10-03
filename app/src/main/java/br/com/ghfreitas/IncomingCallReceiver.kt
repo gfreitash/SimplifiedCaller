@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.telephony.TelephonyManager
 import android.provider.ContactsContract
+import android.media.AudioManager
 import android.util.Log
 
 class IncomingCallReceiver : BroadcastReceiver() {
@@ -52,8 +53,23 @@ class IncomingCallReceiver : BroadcastReceiver() {
         // Get TTS Manager from Application
         val app = context.applicationContext as AccessibleCallerApp
 
-        // Start repeating announcement every 3 seconds
-        app.ttsManager.speakRepeating(announcement, intervalMillis = 3000)
+        // Check ringer mode before announcing
+        val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val ringerMode = audioManager.ringerMode
+
+        when (ringerMode) {
+            AudioManager.RINGER_MODE_NORMAL -> {
+                // Normal mode - announce caller name
+                Log.d(TAG, "Normal ringer mode - starting TTS announcement")
+                app.ttsManager.speakRepeating(announcement, intervalMillis = 3000)
+            }
+            AudioManager.RINGER_MODE_VIBRATE -> {
+                Log.d(TAG, "Vibrate mode - skipping TTS announcement (respecting social context)")
+            }
+            AudioManager.RINGER_MODE_SILENT -> {
+                Log.d(TAG, "Silent mode - skipping TTS announcement (respecting social context)")
+            }
+        }
     }
 
     private fun lookupContactName(context: Context, phoneNumber: String): String? {

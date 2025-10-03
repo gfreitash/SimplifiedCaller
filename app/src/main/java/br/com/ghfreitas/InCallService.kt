@@ -1,6 +1,8 @@
 package br.com.ghfreitas
 
+import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
 import android.provider.ContactsContract
 import android.telecom.Call
 import android.telecom.InCallService
@@ -52,10 +54,24 @@ class SimpleInCallService : InCallService() {
 
         Log.d(tag, "Announcement: $announcement")
 
-        // Get TTS Manager from Application and start repeating announcement
-        val app = applicationContext as AccessibleCallerApp
-        // Repeat every 3 seconds (3000ms)
-        app.ttsManager.speakRepeating(announcement, intervalMillis = 3000)
+        // Check ringer mode before announcing
+        val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val ringerMode = audioManager.ringerMode
+
+        when (ringerMode) {
+            AudioManager.RINGER_MODE_NORMAL -> {
+                // Normal mode - announce caller name
+                Log.d(tag, "Normal ringer mode - starting TTS announcement")
+                val app = applicationContext as AccessibleCallerApp
+                app.ttsManager.speakRepeating(announcement, intervalMillis = 3000)
+            }
+            AudioManager.RINGER_MODE_VIBRATE -> {
+                Log.d(tag, "Vibrate mode - skipping TTS announcement (respecting social context)")
+            }
+            AudioManager.RINGER_MODE_SILENT -> {
+                Log.d(tag, "Silent mode - skipping TTS announcement (respecting social context)")
+            }
+        }
     }
 
     private fun lookupContactName(phoneNumber: String): String? {
