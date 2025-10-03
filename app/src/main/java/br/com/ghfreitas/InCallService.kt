@@ -72,9 +72,9 @@ class SimpleInCallService : InCallService() {
 
         val phoneNumber = call.details?.handle?.schemeSpecificPart
         val contactName = if (phoneNumber != null) {
-            lookupContactName(phoneNumber) ?: "Número desconhecido"
+            lookupContactName(phoneNumber)
         } else {
-            "Desconhecido"
+            null
         }
 
         // Announce caller if ringing
@@ -89,8 +89,8 @@ class SimpleInCallService : InCallService() {
                 InCallActivity.EXTRA_CALL_STATE,
                 if (call.state == Call.STATE_RINGING) InCallActivity.STATE_RINGING else InCallActivity.STATE_ACTIVE
             )
-            putExtra(InCallActivity.EXTRA_CONTACT_NAME, contactName)
-            putExtra(InCallActivity.EXTRA_PHONE_NUMBER, phoneNumber ?: "")
+            putExtra(InCallActivity.EXTRA_CONTACT_NAME, contactName ?: phoneNumber ?: "Desconhecido")
+            putExtra(InCallActivity.EXTRA_PHONE_NUMBER, if (contactName != null) phoneNumber ?: "" else "")
         }
         startActivity(intent)
     }
